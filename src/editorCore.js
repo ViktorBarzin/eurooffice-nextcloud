@@ -32,56 +32,49 @@ import { getConfigUrl } from './editorConfig.js'
 /**
  * Start the editor of the editor page and wire its events.
  *
- * @param {object} OCA Nextcloud OCA object
+ * @param {object} E the object that holds the editor state and handlers. In the editor page
+ *     it is OCA.Eurooffice, where listener.js in the outer page calls editorSaveAs and the
+ *     other callbacks.
  */
-export function startEditor(OCA) {
+export function startEditor(E) {
 
-	OCA.Eurooffice = Object.assign({
-		AppName: 'eurooffice',
-		inframe: false,
-		inviewer: false,
-		fileId: null,
-		shareToken: null,
-		insertImageType: null,
-	}, OCA.Eurooffice)
-
-	OCA.Eurooffice.InitEditor = function() {
+	E.InitEditor = function() {
 
 		const iframeEditor = document.getElementById('iframeEditor')
 		if (!iframeEditor) {
 			return
 		}
 
-		OCA.Eurooffice.fileId = iframeEditor.dataset.id
-		OCA.Eurooffice.shareToken = iframeEditor.dataset.sharetoken
-		OCA.Eurooffice.directToken = iframeEditor.dataset.directtoken
-		OCA.Eurooffice.template = iframeEditor.dataset.template
-		OCA.Eurooffice.inframe = !!iframeEditor.dataset.inframe
-		OCA.Eurooffice.inviewer = !!iframeEditor.dataset.inviewer
-		OCA.Eurooffice.filePath = iframeEditor.dataset.path
-		OCA.Eurooffice.anchor = iframeEditor.getAttribute('data-anchor')
-		OCA.Eurooffice.currentWindow = window
-		OCA.Eurooffice.currentUser = OC.getCurrentUser()
+		E.fileId = iframeEditor.dataset.id
+		E.shareToken = iframeEditor.dataset.sharetoken
+		E.directToken = iframeEditor.dataset.directtoken
+		E.template = iframeEditor.dataset.template
+		E.inframe = !!iframeEditor.dataset.inframe
+		E.inviewer = !!iframeEditor.dataset.inviewer
+		E.filePath = iframeEditor.dataset.path
+		E.anchor = iframeEditor.getAttribute('data-anchor')
+		E.currentWindow = window
+		E.currentUser = OC.getCurrentUser()
 
-		if (OCA.Eurooffice.inframe) {
-			OCA.Eurooffice.currentWindow = window.parent
-			OCA.Eurooffice.currentUser = OCA.Eurooffice.currentWindow.OC.getCurrentUser()
+		if (E.inframe) {
+			E.currentWindow = window.parent
+			E.currentUser = E.currentWindow.OC.getCurrentUser()
 		}
 
-		if (!OCA.Eurooffice.fileId && !OCA.Eurooffice.shareToken && !OCA.Eurooffice.directToken) {
-			OCA.Eurooffice.showMessage(t(OCA.Eurooffice.AppName, 'FileId is empty'), 'error', { timeout: -1 })
+		if (!E.fileId && !E.shareToken && !E.directToken) {
+			E.showMessage(t(E.AppName, 'FileId is empty'), 'error', { timeout: -1 })
 			return
 		}
 
-		const configUrl = OCA.Eurooffice.getConfigUrl()
+		const configUrl = E.getConfigUrl()
 
 		axios.get(configUrl)
 			.then((response) => {
 				const config = response.data
 				if (config) {
-					OCA.Eurooffice.device = config.type
-					if (OCA.Eurooffice.device === 'mobile') {
-						OCA.Eurooffice.resizeEvents()
+					E.device = config.type
+					if (E.device === 'mobile') {
+						E.resizeEvents()
 					}
 
 					if (config.redirectUrl) {
@@ -90,12 +83,12 @@ export function startEditor(OCA) {
 					}
 
 					if (config.error != null) {
-						OCA.Eurooffice.showMessage(config.error, 'error', { timeout: -1 })
+						E.showMessage(config.error, 'error', { timeout: -1 })
 						return
 					}
 
 					if (!config.documentServerUrl) {
-						OCA.Eurooffice.showMessage('Nextcloud Office cannot be reached. Please contact admin', 'error', { timeout: -1 })
+						E.showMessage('Nextcloud Office cannot be reached. Please contact admin', 'error', { timeout: -1 })
 						return
 					}
 
@@ -103,18 +96,18 @@ export function startEditor(OCA) {
 					script.src = config.documentServerUrl + 'web-apps/apps/api/documents/api.js?shardKey=' + config.document.key
 					script.setAttribute('nonce', btoa(OC.requestToken))
 					script.onerror = function() {
-						OCA.Eurooffice.showMessage(t(OCA.Eurooffice.AppName, 'Nextcloud Office cannot be reached. Please contact admin'), 'error', { timeout: -1 })
+						E.showMessage(t(E.AppName, 'Nextcloud Office cannot be reached. Please contact admin'), 'error', { timeout: -1 })
 					}
 					script.onload = function() {
 						if (typeof DocsAPI === 'undefined') {
-							OCA.Eurooffice.showMessage(t(OCA.Eurooffice.AppName, 'Nextcloud Office cannot be reached. Please contact admin'), 'error', { timeout: -1 })
+							E.showMessage(t(E.AppName, 'Nextcloud Office cannot be reached. Please contact admin'), 'error', { timeout: -1 })
 							return
 						}
 
 						const docsVersion = DocsAPI.DocEditor.version().split('.')
 						if ((docsVersion[0] < 6)
 							|| (parseInt(docsVersion[0]) === 6 && parseInt(docsVersion[1]) === 0)) {
-							OCA.Eurooffice.showMessage(t(OCA.Eurooffice.AppName, 'Not supported version'), 'error', { timeout: -1 })
+							E.showMessage(t(E.AppName, 'Not supported version'), 'error', { timeout: -1 })
 							return
 						}
 
@@ -126,7 +119,7 @@ export function startEditor(OCA) {
 
 							if (docIsChanged !== event.data) {
 								const titleChange = function() {
-									OCA.Eurooffice.currentWindow.document.title = config.document.title + (event.data ? ' *' : '') + ' - ' + OC.theme.title
+									E.currentWindow.document.title = config.document.title + (event.data ? ' *' : '') + ' - ' + OC.theme.title
 									docIsChanged = event.data
 								}
 
@@ -139,17 +132,17 @@ export function startEditor(OCA) {
 						}
 						setPageTitle(false)
 
-						OCA.Eurooffice.documentType = config.documentType
+						E.documentType = config.documentType
 
 						config.events = {
 							onDocumentStateChange: setPageTitle,
-							onDocumentReady: OCA.Eurooffice.onDocumentReady,
-							onMakeActionLink: OCA.Eurooffice.onMakeActionLink,
+							onDocumentReady: E.onDocumentReady,
+							onMakeActionLink: E.onMakeActionLink,
 						}
 
 						config.events.onAppReady = function() {
 							if (config.editorConfig.tenant) {
-								OCA.Eurooffice.docEditor.showMessage(t(OCA.Eurooffice.AppName, 'You are using public demo Nextcloud Office server. Please do not store private sensitive data.'))
+								E.docEditor.showMessage(t(E.AppName, 'You are using public demo Nextcloud Office server. Please do not store private sensitive data.'))
 							}
 							// Tell the editor whether the NC Assistant app is enabled.
 							// The EditorController publishes this via initial state under
@@ -161,7 +154,7 @@ export function startEditor(OCA) {
 							// TaskProcessing OCS routes are user-scoped, so on a public
 							// share or an anonymous session they would only produce 401s.
 							// Hide the affordances instead of offering something that fails.
-							const hasUser = !!OCA.Eurooffice.currentUser?.uid && !OCA.Eurooffice.shareToken
+							const hasUser = !!E.currentUser?.uid && !E.shareToken
 							const assistantAvailable = hasUser
 								&& !!OCP?.InitialState?.loadState?.('eurooffice', 'assistant-enabled', false)
 							// Unlike the Assistant, the Smart Picker has no app or admin
@@ -169,78 +162,78 @@ export function startEditor(OCA) {
 							// itself, so a logged-in user is the only condition. The typeof
 							// guards keep older document servers working; the editor side of
 							// these calls came with Euro-Office/web-apps#130.
-							if (typeof OCA.Eurooffice.docEditor.setSmartPickerAvailable === 'function') {
-								OCA.Eurooffice.docEditor.setSmartPickerAvailable(hasUser)
+							if (typeof E.docEditor.setSmartPickerAvailable === 'function') {
+								E.docEditor.setSmartPickerAvailable(hasUser)
 							}
-							if (typeof OCA.Eurooffice.docEditor.setAssistantAvailable === 'function') {
-								OCA.Eurooffice.docEditor.setAssistantAvailable(assistantAvailable)
+							if (typeof E.docEditor.setAssistantAvailable === 'function') {
+								E.docEditor.setAssistantAvailable(assistantAvailable)
 							}
 							// Give the editor the providers for its "/" menu. Embedded in
 							// another page, the outer page serves every picker request
 							// (see onRequestSmartPicker), so only its list can be opened and
 							// listener.js pushes it on onDocumentReady. Push this page's own
 							// list only when it is the top-level page.
-							if (!(OCA.Eurooffice.inframe && window.parent !== window)) {
-								OCA.Eurooffice.pushSmartPickerProviders('app-ready', hasUser)
+							if (!(E.inframe && window.parent !== window)) {
+								E.pushSmartPickerProviders('app-ready', hasUser)
 							}
 						}
 
-						if ((OCA.Eurooffice.inframe && !OCA.Eurooffice.shareToken)
-							|| (OCA.Eurooffice.currentUser.uid)) {
-							config.events.onRequestSaveAs = OCA.Eurooffice.onRequestSaveAs
-							config.events.onRequestInsertImage = OCA.Eurooffice.onRequestInsertImage
-							config.events.onRequestMailMergeRecipients = OCA.Eurooffice.onRequestMailMergeRecipients
-							config.events.onRequestCompareFile = OCA.Eurooffice.onRequestSelectDocument // todo: remove (for editors 7.4)
-							config.events.onRequestSelectDocument = OCA.Eurooffice.onRequestSelectDocument
-							config.events.onRequestSendNotify = OCA.Eurooffice.onRequestSendNotify
-							config.events.onRequestReferenceData = OCA.Eurooffice.onRequestReferenceData
-							config.events.onRequestOpen = OCA.Eurooffice.onRequestOpen
-							config.events.onRequestReferenceSource = OCA.Eurooffice.onRequestReferenceSource
-							config.events.onMetaChange = OCA.Eurooffice.onMetaChange
-							config.events.onRequestRefreshFile = OCA.Eurooffice.onRequestRefreshFile
-							config.events.onRequestSmartPicker = OCA.Eurooffice.onRequestSmartPicker
+						if ((E.inframe && !E.shareToken)
+							|| (E.currentUser.uid)) {
+							config.events.onRequestSaveAs = E.onRequestSaveAs
+							config.events.onRequestInsertImage = E.onRequestInsertImage
+							config.events.onRequestMailMergeRecipients = E.onRequestMailMergeRecipients
+							config.events.onRequestCompareFile = E.onRequestSelectDocument // todo: remove (for editors 7.4)
+							config.events.onRequestSelectDocument = E.onRequestSelectDocument
+							config.events.onRequestSendNotify = E.onRequestSendNotify
+							config.events.onRequestReferenceData = E.onRequestReferenceData
+							config.events.onRequestOpen = E.onRequestOpen
+							config.events.onRequestReferenceSource = E.onRequestReferenceSource
+							config.events.onMetaChange = E.onMetaChange
+							config.events.onRequestRefreshFile = E.onRequestRefreshFile
+							config.events.onRequestSmartPicker = E.onRequestSmartPicker
 
-							if (OCA.Eurooffice.currentUser.uid) {
-								config.events.onRequestUsers = OCA.Eurooffice.onRequestUsers
+							if (E.currentUser.uid) {
+								config.events.onRequestUsers = E.onRequestUsers
 							}
 
-							if (!OCA.Eurooffice.filePath) {
-								OCA.Eurooffice.filePath = config._file_path
+							if (!E.filePath) {
+								E.filePath = config._file_path
 							}
 
-							if (!OCA.Eurooffice.template) {
-								config.events.onRequestHistory = OCA.Eurooffice.onRequestHistory
-								config.events.onRequestHistoryData = OCA.Eurooffice.onRequestHistoryData
-								config.events.onRequestRestore = OCA.Eurooffice.onRequestRestore
-								config.events.onRequestHistoryClose = OCA.Eurooffice.onRequestHistoryClose
+							if (!E.template) {
+								config.events.onRequestHistory = E.onRequestHistory
+								config.events.onRequestHistoryData = E.onRequestHistoryData
+								config.events.onRequestRestore = E.onRequestRestore
+								config.events.onRequestHistoryClose = E.onRequestHistoryClose
 							}
 						}
 
-						if (OCA.Eurooffice.directEditor || OCA.Eurooffice.inframe) {
-							config.events.onRequestClose = OCA.Eurooffice.onRequestClose
+						if (E.directEditor || E.inframe) {
+							config.events.onRequestClose = E.onRequestClose
 						}
 
 						// Core skips idle tracking for guests, so there is nothing to report for them
-						if (OCA.Eurooffice.currentUser?.uid) {
-							const onUserActivity = createUserActivityHandler(OCA.Eurooffice.currentWindow)
+						if (E.currentUser?.uid) {
+							const onUserActivity = createUserActivityHandler(E.currentWindow)
 							if (onUserActivity) {
 								config.events.onUserActivity = onUserActivity
 							}
 						}
 
-						if (OCA.Eurooffice.inframe
-							&& config._files_sharing && !OCA.Eurooffice.shareToken
+						if (E.inframe
+							&& config._files_sharing && !E.shareToken
 							&& window.parent.OCA.Eurooffice.context) {
-							config.events.onRequestSharingSettings = OCA.Eurooffice.onRequestSharingSettings
+							config.events.onRequestSharingSettings = E.onRequestSharingSettings
 						}
 
-						OCA.Eurooffice.docEditor = new DocsAPI.DocEditor('iframeEditor', config)
+						E.docEditor = new DocsAPI.DocEditor('iframeEditor', config)
 
-						if (OCA.Eurooffice.directEditor) {
-							OCA.Eurooffice.directEditor.loaded()
+						if (E.directEditor) {
+							E.directEditor.loaded()
 						}
 
-						if (!OCA.Eurooffice.directEditor
+						if (!E.directEditor
 							&& config.type === 'mobile') {
 							const appIframe = document.querySelector('#app > iframe')
 							if (appIframe && window.getComputedStyle(appIframe).position === 'fixed') {
@@ -248,8 +241,8 @@ export function startEditor(OCA) {
 							}
 						}
 
-						const favicon = OC.filePath(OCA.Eurooffice.AppName, 'img', OCA.Eurooffice.documentType + '.ico')
-						if (OCA.Eurooffice.inframe) {
+						const favicon = OC.filePath(E.AppName, 'img', E.documentType + '.ico')
+						if (E.inframe) {
 							window.parent.postMessage({
 								method: 'changeFavicon',
 								param: favicon,
@@ -266,26 +259,26 @@ export function startEditor(OCA) {
 				}
 			})
 			.catch((error) => {
-				OCA.Eurooffice.showMessage(error.message || t(OCA.Eurooffice.AppName, 'Failed to load configuration'), 'error', { timeout: -1 })
+				E.showMessage(error.message || t(E.AppName, 'Failed to load configuration'), 'error', { timeout: -1 })
 			})
 	}
 
-	OCA.Eurooffice.onRequestHistory = function(version) {
-		axios.get(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/history?fileId={fileId}',
+	E.onRequestHistory = function(version) {
+		axios.get(OC.generateUrl('apps/' + E.AppName + '/ajax/history?fileId={fileId}',
 			{
-				fileId: OCA.Eurooffice.fileId || 0,
+				fileId: E.fileId || 0,
 			}))
 			.then((response) => {
-				OCA.Eurooffice.refreshHistory(response.data, version)
+				E.refreshHistory(response.data, version)
 			})
 	}
 
-	OCA.Eurooffice.onRequestHistoryData = function(event) {
+	E.onRequestHistoryData = function(event) {
 		const version = event.data
 
-		axios.get(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/version?fileId={fileId}&version={version}',
+		axios.get(OC.generateUrl('apps/' + E.AppName + '/ajax/version?fileId={fileId}&version={version}',
 			{
-				fileId: OCA.Eurooffice.fileId || 0,
+				fileId: E.fileId || 0,
 				version,
 			}))
 			.then((response) => {
@@ -296,22 +289,22 @@ export function startEditor(OCA) {
 						version,
 					}
 				}
-				OCA.Eurooffice.docEditor.setHistoryData(data)
+				E.docEditor.setHistoryData(data)
 			})
 	}
 
-	OCA.Eurooffice.onRequestRestore = function(event) {
+	E.onRequestRestore = function(event) {
 		const version = event.data.version
 
-		axios.put(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/restore'), {
-			fileId: OCA.Eurooffice.fileId || 0,
+		axios.put(OC.generateUrl('apps/' + E.AppName + '/ajax/restore'), {
+			fileId: E.fileId || 0,
 			version,
 		})
 			.then((response) => {
 				const data = response.data
-				OCA.Eurooffice.refreshHistory(data, data.at(-1).version)
+				E.refreshHistory(data, data.at(-1).version)
 
-				if (OCA.Eurooffice.inframe) {
+				if (E.inframe) {
 					window.parent.postMessage({
 						method: 'onRefreshVersionsDialog',
 					},
@@ -320,14 +313,14 @@ export function startEditor(OCA) {
 			})
 	}
 
-	OCA.Eurooffice.onRequestHistoryClose = function() {
+	E.onRequestHistoryClose = function() {
 		location.reload(true)
 	}
 
-	OCA.Eurooffice.onDocumentReady = function() {
-		OCA.Eurooffice.pushSmartPickerProviders('document-ready',
-			!!OCA.Eurooffice.currentUser?.uid && !OCA.Eurooffice.shareToken)
-		if (OCA.Eurooffice.inframe) {
+	E.onDocumentReady = function() {
+		E.pushSmartPickerProviders('document-ready',
+			!!E.currentUser?.uid && !E.shareToken)
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'onDocumentReady',
 				param: {},
@@ -335,34 +328,34 @@ export function startEditor(OCA) {
 			'*')
 		}
 
-		OCA.Eurooffice.resize()
-		OCA.Eurooffice.setViewport()
+		E.resize()
+		E.setViewport()
 	}
 
-	OCA.Eurooffice.onRequestSaveAs = function(event) {
+	E.onRequestSaveAs = function(event) {
 		const saveData = {
 			name: event.data.title,
 			url: event.data.url,
 		}
 
-		if (OCA.Eurooffice.filePath) {
-			const arrayPath = OCA.Eurooffice.filePath.split('/')
+		if (E.filePath) {
+			const arrayPath = E.filePath.split('/')
 			arrayPath.pop()
 			arrayPath.shift()
 			saveData.dir = '/' + arrayPath.join('/')
 		}
 
-		if (OCA.Eurooffice.inframe) {
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'editorRequestSaveAs',
 				param: saveData,
 			},
 			'*')
 		} else {
-			OC.dialogs.filepicker(t(OCA.Eurooffice.AppName, 'Save as'),
+			OC.dialogs.filepicker(t(E.AppName, 'Save as'),
 				function(fileDir) {
 					saveData.dir = fileDir
-					OCA.Eurooffice.editorSaveAs(saveData)
+					E.editorSaveAs(saveData)
 				},
 				false,
 				'httpd/unix-directory',
@@ -372,20 +365,20 @@ export function startEditor(OCA) {
 		}
 	}
 
-	OCA.Eurooffice.editorSaveAs = function(saveData) {
-		axios.post(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/save'), saveData)
+	E.editorSaveAs = function(saveData) {
+		axios.post(OC.generateUrl('apps/' + E.AppName + '/ajax/save'), saveData)
 			.then((response) => {
 				const data = response.data
 				if (data.error) {
-					OCA.Eurooffice.showMessage(data.error, 'error')
+					E.showMessage(data.error, 'error')
 					return
 				}
 
-				OCA.Eurooffice.showMessage(t(OCA.Eurooffice.AppName, 'File saved') + ' (' + data.name + ')')
+				E.showMessage(t(E.AppName, 'File saved') + ' (' + data.name + ')')
 			})
 	}
 
-	OCA.Eurooffice.onRequestInsertImage = function(event) {
+	E.onRequestInsertImage = function(event) {
 		const imageMimes = [
 			'image/bmp', 'image/x-bmp', 'image/x-bitmap', 'application/bmp',
 			'image/gif', 'image/tiff',
@@ -395,41 +388,41 @@ export function startEditor(OCA) {
 		]
 
 		if (event.data) {
-			OCA.Eurooffice.insertImageType = event.data.c
+			E.insertImageType = event.data.c
 		}
 
-		if (OCA.Eurooffice.inframe) {
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'editorRequestInsertImage',
 				param: imageMimes,
 			},
 			'*')
 		} else {
-			OC.dialogs.filepicker(t(OCA.Eurooffice.AppName, 'Insert image'),
-				OCA.Eurooffice.editorInsertImage,
+			OC.dialogs.filepicker(t(E.AppName, 'Insert image'),
+				E.editorInsertImage,
 				false,
 				imageMimes,
 				true)
 		}
 	}
 
-	OCA.Eurooffice.editorInsertImage = function(filePath) {
-		axios.get(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/url?filePath={filePath}',
+	E.editorInsertImage = function(filePath) {
+		axios.get(OC.generateUrl('apps/' + E.AppName + '/ajax/url?filePath={filePath}',
 			{
 				filePath,
 			}))
 			.then((response) => {
 				const data = response.data
 				if (data.error) {
-					OCA.Eurooffice.showMessage(data.error, 'error')
+					E.showMessage(data.error, 'error')
 					return
 				}
 
-				if (OCA.Eurooffice.insertImageType) {
-					data.c = OCA.Eurooffice.insertImageType
+				if (E.insertImageType) {
+					data.c = E.insertImageType
 				}
 
-				OCA.Eurooffice.docEditor.insertImage(data)
+				E.docEditor.insertImage(data)
 			})
 	}
 
@@ -444,19 +437,19 @@ export function startEditor(OCA) {
 	 * @param {string} reason which moment triggered this, for logs
 	 * @param {boolean} hasUser whether a Nextcloud user is present
 	 */
-	OCA.Eurooffice.pushSmartPickerProviders = function(reason, hasUser) {
-		if (!hasUser || typeof OCA.Eurooffice.docEditor?.setSmartPickerProviders !== 'function') {
+	E.pushSmartPickerProviders = function(reason, hasUser) {
+		if (!hasUser || typeof E.docEditor?.setSmartPickerProviders !== 'function') {
 			return
 		}
 		if (!hasProviderRegistry()) {
 			console.warn('[EO picker] no openable providers in this page at ' + reason,
-				{ inframe: OCA.Eurooffice.inframe, ...describeRegistry() })
+				{ inframe: E.inframe, ...describeRegistry() })
 			return
 		}
-		OCA.Eurooffice.docEditor.setSmartPickerProviders({ providers: listProviders() })
+		E.docEditor.setSmartPickerProviders({ providers: listProviders() })
 	}
 
-	OCA.Eurooffice.onRequestSmartPicker = function(event) {
+	E.onRequestSmartPicker = function(event) {
 		// The web-apps Gateway delivers the user's current selection via
 		// event.data.selectedText so the NC Assistant can seed its input
 		// with the text the user wants to operate on.
@@ -470,7 +463,7 @@ export function startEditor(OCA) {
 		// standalone this page IS the top level, so window.parent is window and the
 		// message would be posted straight back to ourselves -- it looked like the
 		// picker silently doing nothing. Serve it here instead.
-		if (OCA.Eurooffice.inframe && window.parent !== window) {
+		if (E.inframe && window.parent !== window) {
 			window.parent.postMessage({
 				method: 'editorRequestSmartPicker',
 				param: { selectedText, source, providerId },
@@ -485,79 +478,79 @@ export function startEditor(OCA) {
 			target: {
 				// Standalone means not in the Viewer, so no focus trap to join.
 				isInsideViewer: () => false,
-				insertLink: (link) => OCA.Eurooffice.docEditor?.insertLink(link),
-				insertResult: (result) => OCA.Eurooffice.docEditor?.insertAssistantResult?.(result),
+				insertLink: (link) => E.docEditor?.insertLink(link),
+				insertResult: (result) => E.docEditor?.insertAssistantResult?.(result),
 				cancel: () => {
-					if (typeof OCA.Eurooffice.docEditor?.setSmartPickerCancel === 'function') {
-						OCA.Eurooffice.docEditor.setSmartPickerCancel()
+					if (typeof E.docEditor?.setSmartPickerCancel === 'function') {
+						E.docEditor.setSmartPickerCancel()
 					}
 				},
 			},
 		})
 	}
 
-	OCA.Eurooffice.onRequestMailMergeRecipients = function() {
+	E.onRequestMailMergeRecipients = function() {
 		const recipientMimes = [
 			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		]
 
-		if (OCA.Eurooffice.inframe) {
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'editorRequestMailMergeRecipients',
 				param: recipientMimes,
 			},
 			'*')
 		} else {
-			OC.dialogs.filepicker(t(OCA.Eurooffice.AppName, 'Select recipients'),
-				OCA.Eurooffice.editorSetRecipient,
+			OC.dialogs.filepicker(t(E.AppName, 'Select recipients'),
+				E.editorSetRecipient,
 				false,
 				recipientMimes,
 				true)
 		}
 	}
 
-	OCA.Eurooffice.editorSetRecipient = function(filePath) {
-		axios.get(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/url?filePath={filePath}',
+	E.editorSetRecipient = function(filePath) {
+		axios.get(OC.generateUrl('apps/' + E.AppName + '/ajax/url?filePath={filePath}',
 			{
 				filePath,
 			}))
 			.then((response) => {
 				const data = response.data
 				if (data.error) {
-					OCA.Eurooffice.showMessage(data.error, 'error')
+					E.showMessage(data.error, 'error')
 					return
 				}
 
-				OCA.Eurooffice.docEditor.setMailMergeRecipients(data)
+				E.docEditor.setMailMergeRecipients(data)
 			})
 	}
 
-	OCA.Eurooffice.editorReferenceSource = function(filePath) {
-		if (filePath === OCA.Eurooffice.filePath) {
-			OCA.Eurooffice.showMessage(t(OCA.Eurooffice.AppName, 'The data source must not be the current document'), 'error')
+	E.editorReferenceSource = function(filePath) {
+		if (filePath === E.filePath) {
+			E.showMessage(t(E.AppName, 'The data source must not be the current document'), 'error')
 			return
 		}
 
-		axios.post(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/reference'), {
+		axios.post(OC.generateUrl('apps/' + E.AppName + '/ajax/reference'), {
 			path: filePath,
 		})
 			.then((response) => {
 				const data = response.data
 				if (data.error) {
-					OCA.Eurooffice.showMessage(data.error, 'error')
+					E.showMessage(data.error, 'error')
 					return
 				}
-				OCA.Eurooffice.docEditor.setReferenceSource(data)
+				E.docEditor.setReferenceSource(data)
 			})
 	}
 
-	OCA.Eurooffice.onRequestClose = function() {
-		if (OCA.Eurooffice.directEditor) {
-			OCA.Eurooffice.directEditor.close()
+	E.onRequestClose = function() {
+		if (E.directEditor) {
+			E.directEditor.close()
 			return
 		}
 
-		OCA.Eurooffice.docEditor.destroyEditor()
+		E.docEditor.destroyEditor()
 
 		window.parent.postMessage({
 			method: 'editorRequestClose',
@@ -565,19 +558,19 @@ export function startEditor(OCA) {
 		'*')
 	}
 
-	OCA.Eurooffice.onRequestSharingSettings = function() {
+	E.onRequestSharingSettings = function() {
 		window.parent.postMessage({
 			method: 'editorRequestSharingSettings',
 		},
 		'*')
 	}
 
-	OCA.Eurooffice.onRequestSelectDocument = function(event) {
+	E.onRequestSelectDocument = function(event) {
 		const revisedMimes = [
 			'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 		]
 
-		if (OCA.Eurooffice.inframe) {
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'editorRequestSelectDocument',
 				param: revisedMimes,
@@ -588,28 +581,28 @@ export function startEditor(OCA) {
 			let title
 			switch (event.data.c) {
 			case 'combine':
-				title = t(OCA.Eurooffice.AppName, 'Select file to combine')
+				title = t(E.AppName, 'Select file to combine')
 				break
 			case 'compare':
-				title = t(OCA.Eurooffice.AppName, 'Select file to compare')
+				title = t(E.AppName, 'Select file to compare')
 				break
 			case 'insert-text':
-				title = t(OCA.Eurooffice.AppName, 'Select file to insert text')
+				title = t(E.AppName, 'Select file to insert text')
 				break
 			default:
-				title = t(OCA.Eurooffice.AppName, 'Select file')
+				title = t(E.AppName, 'Select file')
 			}
 			OC.dialogs.filepicker(title,
-				OCA.Eurooffice.editorSetRequested.bind({ documentSelectionType: event.data.c }),
+				E.editorSetRequested.bind({ documentSelectionType: event.data.c }),
 				false,
 				revisedMimes,
 				true)
 		}
 	}
 
-	OCA.Eurooffice.editorSetRequested = function(filePath) {
+	E.editorSetRequested = function(filePath) {
 		const documentSelectionType = this.documentSelectionType
-		axios.get(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/url?filePath={filePath}',
+		axios.get(OC.generateUrl('apps/' + E.AppName + '/ajax/url?filePath={filePath}',
 			{
 				filePath,
 			}))
@@ -621,11 +614,11 @@ export function startEditor(OCA) {
 				}
 				data.c = documentSelectionType
 
-				OCA.Eurooffice.docEditor.setRequestedDocument(data)
+				E.docEditor.setRequestedDocument(data)
 			})
 	}
 
-	OCA.Eurooffice.onMakeActionLink = function(event) {
+	E.onMakeActionLink = function(event) {
 		let url = location.href
 		if (event && event.data) {
 			const indexAnchor = url.indexOf('#')
@@ -650,19 +643,19 @@ export function startEditor(OCA) {
 			}
 		}
 
-		OCA.Eurooffice.docEditor.setActionLink(url)
+		E.docEditor.setActionLink(url)
 	}
 
-	OCA.Eurooffice.onRequestUsers = function(event) {
+	E.onRequestUsers = function(event) {
 		const operationType = typeof (event.data.c) !== 'undefined' ? event.data.c : null
 		switch (operationType) {
 		case 'info': {
-			axios.get(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/userInfo?userIds={userIds}',
+			axios.get(OC.generateUrl('apps/' + E.AppName + '/ajax/userInfo?userIds={userIds}',
 				{
 					userIds: JSON.stringify(event.data.id),
 				}))
 				.then((response) => {
-					OCA.Eurooffice.docEditor.setUsers({
+					E.docEditor.setUsers({
 						c: operationType,
 						users: response.data,
 					})
@@ -670,16 +663,16 @@ export function startEditor(OCA) {
 			break
 		}
 		default: {
-			let requestString = 'apps/' + OCA.Eurooffice.AppName + '/ajax/users?fileId={fileId}&operationType=' + operationType
+			let requestString = 'apps/' + E.AppName + '/ajax/users?fileId={fileId}&operationType=' + operationType
 			if (typeof (event.data.search) !== 'undefined') {
 				requestString += '&from=' + event.data.from + '&count=' + event.data.count + '&search=' + encodeURIComponent(event.data.search)
 			}
 			axios.get(OC.generateUrl(requestString,
 				{
-					fileId: OCA.Eurooffice.fileId || 0,
+					fileId: E.fileId || 0,
 				}))
 				.then((response) => {
-					OCA.Eurooffice.docEditor.setUsers({
+					E.docEditor.setUsers({
 						c: operationType,
 						users: response.data,
 						// support v9.0
@@ -692,14 +685,14 @@ export function startEditor(OCA) {
 		}
 	}
 
-	OCA.Eurooffice.onRequestSendNotify = function(event) {
+	E.onRequestSendNotify = function(event) {
 		const actionLink = event.data.actionLink
 		const comment = event.data.message
 		const emails = event.data.emails
 
-		const fileId = OCA.Eurooffice.fileId
+		const fileId = E.fileId
 
-		axios.post(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/mention'), {
+		axios.post(OC.generateUrl('apps/' + E.AppName + '/ajax/mention'), {
 			fileId,
 			anchor: JSON.stringify(actionLink),
 			comment,
@@ -708,20 +701,20 @@ export function startEditor(OCA) {
 			.then((response) => {
 				const data = response.data
 				if (data.error) {
-					OCA.Eurooffice.showMessage(data.error, 'error')
+					E.showMessage(data.error, 'error')
 					return
 				}
 
-				OCA.Eurooffice.showMessage(data.message)
+				E.showMessage(data.message)
 			})
 	}
 
-	OCA.Eurooffice.onRequestReferenceData = function(event) {
+	E.onRequestReferenceData = function(event) {
 		const link = event.data.link
 		const referenceData = event.data.referenceData
 		const path = event.data.path
 
-		axios.post(OC.generateUrl('apps/' + OCA.Eurooffice.AppName + '/ajax/reference'), {
+		axios.post(OC.generateUrl('apps/' + E.AppName + '/ajax/reference'), {
 			referenceData,
 			path,
 			link,
@@ -729,66 +722,66 @@ export function startEditor(OCA) {
 			.then((response) => {
 				const data = response.data
 				if (data.error) {
-					OCA.Eurooffice.showMessage(data.error, 'error')
+					E.showMessage(data.error, 'error')
 					return
 				}
 
-				OCA.Eurooffice.docEditor.setReferenceData(data)
+				E.docEditor.setReferenceData(data)
 			})
 	}
 
-	OCA.Eurooffice.onRequestOpen = function(event) {
+	E.onRequestOpen = function(event) {
 		const filePath = event.data.path
 		const fileId = event.data.referenceData.fileKey
 		const windowName = event.data.windowName
-		const sourceUrl = OC.generateUrl(`apps/${OCA.Eurooffice.AppName}/${fileId}?filePath=${OC.encodePath(filePath)}`)
+		const sourceUrl = OC.generateUrl(`apps/${E.AppName}/${fileId}?filePath=${OC.encodePath(filePath)}`)
 		window.open(sourceUrl, windowName)
 	}
 
-	OCA.Eurooffice.onRequestReferenceSource = function(event) {
+	E.onRequestReferenceSource = function(event) {
 		const referenceSourceMimes = [
 			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		]
-		if (OCA.Eurooffice.inframe) {
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'editorRequestReferenceSource',
 				param: referenceSourceMimes,
 			},
 			'*')
 		} else {
-			OC.dialogs.filepicker(t(OCA.Eurooffice.AppName, 'Select data source'),
-				OCA.Eurooffice.editorReferenceSource,
+			OC.dialogs.filepicker(t(E.AppName, 'Select data source'),
+				E.editorReferenceSource,
 				false,
 				referenceSourceMimes,
 				true)
 		}
 	}
 
-	OCA.Eurooffice.onMetaChange = function(event) {
+	E.onMetaChange = function(event) {
 		if (event.data.favorite !== undefined) {
-			axios.post(OC.generateUrl('apps/files/api/v1/files' + OC.encodePath(OCA.Eurooffice.filePath)), {
+			axios.post(OC.generateUrl('apps/files/api/v1/files' + OC.encodePath(E.filePath)), {
 				tags: event.data.favorite ? [OC.TAG_FAVORITE] : [],
 			})
 				.then(() => {
-					OCA.Eurooffice.docEditor.setFavorite(event.data.favorite)
+					E.docEditor.setFavorite(event.data.favorite)
 				})
 		}
 	}
 
-	OCA.Eurooffice.onRequestRefreshFile = function() {
-		const configUrl = OCA.Eurooffice.getConfigUrl()
+	E.onRequestRefreshFile = function() {
+		const configUrl = E.getConfigUrl()
 		axios.get(configUrl)
 			.then((response) => {
-				OCA.Eurooffice.docEditor.refreshFile(response.data)
+				E.docEditor.refreshFile(response.data)
 			})
 	}
 
-	OCA.Eurooffice.showMessage = function(message, type = 'success', props = null) {
-		if (OCA.Eurooffice.directEditor) {
-			OCA.Eurooffice.directEditor.loaded()
+	E.showMessage = function(message, type = 'success', props = null) {
+		if (E.directEditor) {
+			E.directEditor.loaded()
 		}
 
-		if (OCA.Eurooffice.inframe) {
+		if (E.inframe) {
 			window.parent.postMessage({
 				method: 'onShowMessage',
 				param: {
@@ -811,7 +804,7 @@ export function startEditor(OCA) {
 		}
 	}
 
-	OCA.Eurooffice.refreshHistory = function(response, version) {
+	E.refreshHistory = function(response, version) {
 		let data = {}
 		if (response.error) {
 			data = { error: response.error }
@@ -839,11 +832,11 @@ export function startEditor(OCA) {
 				history: response,
 			}
 		}
-		OCA.Eurooffice.docEditor.refreshHistory(data)
+		E.docEditor.refreshHistory(data)
 	}
 
-	OCA.Eurooffice.resize = function() {
-		if (OCA.Eurooffice.device !== 'mobile') {
+	E.resize = function() {
+		if (E.device !== 'mobile') {
 			return
 		}
 
@@ -857,40 +850,40 @@ export function startEditor(OCA) {
 		}
 	}
 
-	OCA.Eurooffice.resizeEvents = function() {
+	E.resizeEvents = function() {
 		if (window.addEventListener) {
 			if (/Android/i.test(navigator.userAgent)) {
-				window.addEventListener('resize', OCA.Eurooffice.resize)
+				window.addEventListener('resize', E.resize)
 			}
 			if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-				window.addEventListener('orientationchange', OCA.Eurooffice.resize)
+				window.addEventListener('orientationchange', E.resize)
 			}
 		}
 	}
 
-	OCA.Eurooffice.setViewport = function() {
+	E.setViewport = function() {
 		document.querySelector('meta[name="viewport"]').setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0')
 	}
 
-	OCA.Eurooffice.getConfigUrl = function() {
-		if (OCA.Eurooffice.directToken) {
+	E.getConfigUrl = function() {
+		if (E.directToken) {
 			document.documentElement.classList.add('eurooffice-full-page')
 		}
 
 		return getConfigUrl({
-			fileId: OCA.Eurooffice.fileId,
-			filePath: OCA.Eurooffice.filePath,
-			shareToken: OCA.Eurooffice.shareToken,
-			directToken: OCA.Eurooffice.directToken,
-			template: OCA.Eurooffice.template,
+			fileId: E.fileId,
+			filePath: E.filePath,
+			shareToken: E.shareToken,
+			directToken: E.directToken,
+			template: E.template,
 			guestName: localStorage.getItem('nick'),
-			anchor: OCA.Eurooffice.anchor,
-			inframe: OCA.Eurooffice.inframe,
-			inviewer: OCA.Eurooffice.inviewer,
-			desktop: OCA.Eurooffice.Desktop,
+			anchor: E.anchor,
+			inframe: E.inframe,
+			inviewer: E.inviewer,
+			desktop: E.Desktop,
 		})
 	}
 
-	OCA.Eurooffice.InitEditor()
+	E.InitEditor()
 
 }

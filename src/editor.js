@@ -23,4 +23,13 @@
 
 import { startEditor } from './editorCore.js'
 
-startEditor(OCA)
+OCA.Eurooffice = Object.assign({
+	AppName: 'eurooffice',
+	inframe: false,
+	inviewer: false,
+	fileId: null,
+	shareToken: null,
+	insertImageType: null,
+}, OCA.Eurooffice)
+
+startEditor(OCA.Eurooffice)
