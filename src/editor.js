@@ -27,6 +27,7 @@ import moment from '@nextcloud/moment'
 import axios from '@nextcloud/axios'
 import { describeRegistry, handleSmartPickerRequest, hasProviderRegistry, listProviders } from './smartpicker.js'
 import { createUserActivityHandler } from './userActivity.js'
+import { getConfigUrl } from './editorConfig.js'
 
 /**
  * @param {object} OCA Nextcloud OCA object
@@ -870,46 +871,22 @@ import { createUserActivityHandler } from './userActivity.js'
 	}
 
 	OCA.Eurooffice.getConfigUrl = function() {
-		const guestName = localStorage.getItem('nick')
-		let configUrl = OC.linkToOCS('apps/' + OCA.Eurooffice.AppName + '/api/v1/config', 2) + (OCA.Eurooffice.fileId || 0)
-
-		const params = []
-		if (OCA.Eurooffice.filePath) {
-			params.push('filePath=' + encodeURIComponent(OCA.Eurooffice.filePath))
-		}
-		if (OCA.Eurooffice.shareToken) {
-			params.push('shareToken=' + encodeURIComponent(OCA.Eurooffice.shareToken))
-		}
 		if (OCA.Eurooffice.directToken) {
 			document.documentElement.classList.add('eurooffice-full-page')
-			params.push('directToken=' + encodeURIComponent(OCA.Eurooffice.directToken))
-		}
-		if (OCA.Eurooffice.template) {
-			params.push('template=true')
-		}
-		if (guestName && guestName !== 'null') {
-			params.push('guestName=' + encodeURIComponent(guestName))
-		}
-		if (OCA.Eurooffice.anchor) {
-			params.push('anchor=' + encodeURIComponent(OCA.Eurooffice.anchor))
 		}
 
-		if (OCA.Eurooffice.inframe || OCA.Eurooffice.directToken) {
-			params.push('inframe=true')
-		}
-
-		if (OCA.Eurooffice.inviewer) {
-			params.push('inviewer=true')
-		}
-
-		if (OCA.Eurooffice.Desktop) {
-			params.push('desktop=true')
-		}
-		if (params.length) {
-			configUrl += '?' + params.join('&')
-		}
-
-		return configUrl
+		return getConfigUrl({
+			fileId: OCA.Eurooffice.fileId,
+			filePath: OCA.Eurooffice.filePath,
+			shareToken: OCA.Eurooffice.shareToken,
+			directToken: OCA.Eurooffice.directToken,
+			template: OCA.Eurooffice.template,
+			guestName: localStorage.getItem('nick'),
+			anchor: OCA.Eurooffice.anchor,
+			inframe: OCA.Eurooffice.inframe,
+			inviewer: OCA.Eurooffice.inviewer,
+			desktop: OCA.Eurooffice.Desktop,
+		})
 	}
 
 	OCA.Eurooffice.InitEditor()
