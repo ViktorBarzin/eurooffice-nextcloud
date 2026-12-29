@@ -30,33 +30,32 @@ import { createUserActivityHandler } from './userActivity.js'
 import { getConfigUrl } from './editorConfig.js'
 
 /**
- * Start the editor of the editor page and wire its events.
+ * Start the editor and wire its events.
  *
  * @param {object} E the object that holds the editor state and handlers. In the editor page
  *     it is OCA.Eurooffice, where listener.js in the outer page calls editorSaveAs and the
  *     other callbacks.
+ * @param {object} ctx what the page knows about the file, see getConfigUrl in editorConfig.js
+ * @param {'page'|'frame'} host where the editor runs: 'page' is the editor page on its own
+ *     and direct editing; 'frame' is the editor page in a frame of another page (Files, the
+ *     Viewer, a public share), which serves pickers, messages and close (listener.js)
  */
-export function startEditor(E) {
+export function startEditor(E, ctx, host) {
+	const inFrame = host === 'frame'
 
 	E.InitEditor = function() {
-
-		const iframeEditor = document.getElementById('iframeEditor')
-		if (!iframeEditor) {
-			return
-		}
-
-		E.fileId = iframeEditor.dataset.id
-		E.shareToken = iframeEditor.dataset.sharetoken
-		E.directToken = iframeEditor.dataset.directtoken
-		E.template = iframeEditor.dataset.template
-		E.inframe = !!iframeEditor.dataset.inframe
-		E.inviewer = !!iframeEditor.dataset.inviewer
-		E.filePath = iframeEditor.dataset.path
-		E.anchor = iframeEditor.getAttribute('data-anchor')
+		E.fileId = ctx.fileId
+		E.shareToken = ctx.shareToken
+		E.directToken = ctx.directToken
+		E.template = ctx.template
+		E.inframe = !!ctx.inframe
+		E.inviewer = !!ctx.inviewer
+		E.filePath = ctx.filePath
+		E.anchor = ctx.anchor
 		E.currentWindow = window
 		E.currentUser = OC.getCurrentUser()
 
-		if (E.inframe) {
+		if (inFrame) {
 			E.currentWindow = window.parent
 			E.currentUser = E.currentWindow.OC.getCurrentUser()
 		}
@@ -242,7 +241,7 @@ export function startEditor(E) {
 						}
 
 						const favicon = OC.filePath(E.AppName, 'img', E.documentType + '.ico')
-						if (E.inframe) {
+						if (inFrame) {
 							window.parent.postMessage({
 								method: 'changeFavicon',
 								param: favicon,
@@ -304,7 +303,7 @@ export function startEditor(E) {
 				const data = response.data
 				E.refreshHistory(data, data.at(-1).version)
 
-				if (E.inframe) {
+				if (inFrame) {
 					window.parent.postMessage({
 						method: 'onRefreshVersionsDialog',
 					},
@@ -320,7 +319,7 @@ export function startEditor(E) {
 	E.onDocumentReady = function() {
 		E.pushSmartPickerProviders('document-ready',
 			!!E.currentUser?.uid && !E.shareToken)
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'onDocumentReady',
 				param: {},
@@ -345,7 +344,7 @@ export function startEditor(E) {
 			saveData.dir = '/' + arrayPath.join('/')
 		}
 
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'editorRequestSaveAs',
 				param: saveData,
@@ -391,7 +390,7 @@ export function startEditor(E) {
 			E.insertImageType = event.data.c
 		}
 
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'editorRequestInsertImage',
 				param: imageMimes,
@@ -494,7 +493,7 @@ export function startEditor(E) {
 			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		]
 
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'editorRequestMailMergeRecipients',
 				param: recipientMimes,
@@ -570,7 +569,7 @@ export function startEditor(E) {
 			'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 		]
 
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'editorRequestSelectDocument',
 				param: revisedMimes,
@@ -742,7 +741,7 @@ export function startEditor(E) {
 		const referenceSourceMimes = [
 			'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		]
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'editorRequestReferenceSource',
 				param: referenceSourceMimes,
@@ -781,7 +780,7 @@ export function startEditor(E) {
 			E.directEditor.loaded()
 		}
 
-		if (E.inframe) {
+		if (inFrame) {
 			window.parent.postMessage({
 				method: 'onShowMessage',
 				param: {

@@ -32,4 +32,17 @@ OCA.Eurooffice = Object.assign({
 	insertImageType: null,
 }, OCA.Eurooffice)
 
-startEditor(OCA.Eurooffice)
+const iframeEditor = document.getElementById('iframeEditor')
+if (iframeEditor) {
+	const inframe = !!iframeEditor.dataset.inframe
+	startEditor(OCA.Eurooffice, {
+		fileId: iframeEditor.dataset.id,
+		shareToken: iframeEditor.dataset.sharetoken,
+		directToken: iframeEditor.dataset.directtoken,
+		template: iframeEditor.dataset.template,
+		inframe,
+		inviewer: !!iframeEditor.dataset.inviewer,
+		filePath: iframeEditor.dataset.path,
+		anchor: iframeEditor.getAttribute('data-anchor'),
+	}, inframe ? 'frame' : 'page')
+}
