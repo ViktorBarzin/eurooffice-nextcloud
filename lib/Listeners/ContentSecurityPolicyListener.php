@@ -26,6 +26,7 @@
 
 namespace OCA\Eurooffice\Listeners;
 
+use OCA\Eurooffice\AppConfig;
 use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\EventDispatcher\Event;
 use OCP\EventDispatcher\IEventListener;
@@ -37,7 +38,10 @@ use OCP\Security\CSP\AddContentSecurityPolicyEvent;
  */
 class ContentSecurityPolicyListener implements IEventListener {
 
-    public function __construct(private readonly IRequest $request) {}
+    public function __construct(
+        private readonly IRequest $request,
+        private readonly AppConfig $appConfig
+    ) {}
 
     public function handle(Event $event): void {
         if (!$event instanceof AddContentSecurityPolicyEvent) {
@@ -50,6 +54,18 @@ class ContentSecurityPolicyListener implements IEventListener {
 
         $policy = new ContentSecurityPolicy();
         $policy->addAllowedFrameDomain("'self'");
+
+        // main.js starts the editor in the Files page itself, so the page needs what
+        // EditorController::index allows on the editor page: api.js and the editor frame
+        // from the document server, and blob: frames for "Save as picture".
+        if ($this->appConfig->settingsAreSuccessful()) {
+            $documentServerUrl = $this->appConfig->getDocumentServerUrl();
+            if (preg_match("/^https?:\/\//i", $documentServerUrl)) {
+                $policy->addAllowedScriptDomain($documentServerUrl);
+                $policy->addAllowedFrameDomain($documentServerUrl);
+            }
+            $policy->addAllowedFrameDomain("blob:");
+        }
 
         $event->addPolicy($policy);
     }
