@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 import { describe, expect, it } from 'vitest'
-import { getConfigUrl } from './editorConfig.js'
+import { actionLinkUrl, getConfigUrl } from './editorConfig.js'
 
 describe('getConfigUrl', () => {
 	const url = (ctx) => new URL(getConfigUrl(ctx), 'https://cloud.example')
@@ -51,5 +51,19 @@ describe('getConfigUrl', () => {
 	it('skips a guest name that localStorage stored as the string null', () => {
 		expect(url({ fileId: '1', guestName: 'null' }).searchParams.has('guestName')).toBe(false)
 		expect(url({ fileId: '1', guestName: null }).searchParams.has('guestName')).toBe(false)
+	})
+})
+
+describe('actionLinkUrl', () => {
+	it('links to the editor page of the file with the anchor', () => {
+		const link = new URL(actionLinkUrl('42', '/Docs/a b.docx', { action: { type: 'comment', data: 'c1' } }))
+		expect(link.origin).toBe(window.location.origin)
+		expect(link.pathname).toMatch(/\/apps\/eurooffice\/42$/)
+		expect(link.searchParams.get('filePath')).toBe('/Docs/a b.docx')
+		expect(JSON.parse(link.searchParams.get('anchor'))).toEqual({ action: { type: 'comment', data: 'c1' } })
+	})
+
+	it('has no anchor when the editor sent none', () => {
+		expect(new URL(actionLinkUrl('42', '/a.docx', undefined)).searchParams.has('anchor')).toBe(false)
 	})
 })

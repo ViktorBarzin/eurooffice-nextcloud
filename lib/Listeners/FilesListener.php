@@ -80,6 +80,12 @@ class FilesListener implements IEventListener {
             }
 
             $this->initialState->provideLazyInitialState("settings", fn() => Server::get(SettingsData::class));
+            // The editor also starts in this page (main.js), so it needs what EditorController
+            // gives the editor page.
+            $this->initialState->provideLazyInitialState(
+                "assistant-enabled",
+                fn() => Server::get(\OCP\App\IAppManager::class)->isEnabledForUser("assistant")
+            );
 
             Util::addStyle("eurooffice", "main");
             Util::addStyle("eurooffice", "template");

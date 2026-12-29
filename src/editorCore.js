@@ -27,7 +27,7 @@ import moment from '@nextcloud/moment'
 import axios from '@nextcloud/axios'
 import { describeRegistry, handleSmartPickerRequest, hasProviderRegistry, listProviders } from './smartpicker.js'
 import { createUserActivityHandler } from './userActivity.js'
-import { getConfigUrl } from './editorConfig.js'
+import { actionLinkUrl, getConfigUrl } from './editorConfig.js'
 
 /**
  * Start the editor and wire its events.
@@ -36,14 +36,51 @@ import { getConfigUrl } from './editorConfig.js'
  *     it is OCA.Eurooffice, where listener.js in the outer page calls editorSaveAs and the
  *     other callbacks.
  * @param {object} ctx what the page knows about the file, see getConfigUrl in editorConfig.js
- * @param {'page'|'frame'} host where the editor runs: 'page' is the editor page on its own
- *     and direct editing; 'frame' is the editor page in a frame of another page (Files, the
- *     Viewer, a public share), which serves pickers, messages and close (listener.js)
+ * @param {'page'|'frame'|'files'} host where the editor runs: 'page' is the editor page on its
+ *     own and direct editing; 'frame' is the editor page in a frame of another page (Files, the
+ *     Viewer, a public share), which serves pickers, messages and close (listener.js); 'files'
+ *     is the Files page itself (main.js), where the editor serves pickers and messages as on
+ *     its own page, and closes itself
+ * @param {object} options options
+ * @param {string} options.placeholderId id of the element the editor frame replaces
+ * @param {Promise|null} options.configRequest the config request, when the caller started it
  */
-export function startEditor(E, ctx, host) {
+export function startEditor(E, ctx, host, { placeholderId = 'iframeEditor', configRequest = null } = {}) {
 	const inFrame = host === 'frame'
+	const inFiles = host === 'files'
 
-	E.InitEditor = function() {
+	// In the Files page the editor session ends when it closes: it puts back the page's title
+	// and favicon, and stops any open that is still loading.
+	const faviconLink = () => document.querySelector('link[rel="icon"]')
+	const titleBase = document.title
+	const faviconBase = faviconLink()?.getAttribute('href')
+	let closed = false
+
+	const closeSession = function() {
+		closed = true
+		window.removeEventListener('popstate', onPopState)
+		E.docEditor?.destroyEditor()
+		E.docEditor = null
+		document.title = titleBase
+		if (faviconBase) {
+			faviconLink()?.setAttribute('href', faviconBase)
+		}
+		OCA.Eurooffice.CloseEditor()
+	}
+
+	// Browser back closes the editor, as listener.js does for the frame. The Files page loads
+	// listener.js only when sameTab is on, so the session listens itself.
+	const onPopState = function() {
+		if (!closed) {
+			closeSession()
+		}
+	}
+
+	if (inFiles) {
+		window.addEventListener('popstate', onPopState)
+	}
+
+	E.InitEditor = function(configRequest = null) {
 		E.fileId = ctx.fileId
 		E.shareToken = ctx.shareToken
 		E.directToken = ctx.directToken
@@ -65,12 +102,12 @@ export function startEditor(E, ctx, host) {
 			return
 		}
 
-		const configUrl = E.getConfigUrl()
+		const request = configRequest ?? axios.get(E.getConfigUrl())
 
-		axios.get(configUrl)
+		request
 			.then((response) => {
 				const config = response.data
-				if (config) {
+				if (config && !closed) {
 					E.device = config.type
 					if (E.device === 'mobile') {
 						E.resizeEvents()
@@ -98,6 +135,9 @@ export function startEditor(E, ctx, host) {
 						E.showMessage(t(E.AppName, 'Nextcloud Office cannot be reached. Please contact admin'), 'error', { timeout: -1 })
 					}
 					script.onload = function() {
+						if (closed) {
+							return
+						}
 						if (typeof DocsAPI === 'undefined') {
 							E.showMessage(t(E.AppName, 'Nextcloud Office cannot be reached. Please contact admin'), 'error', { timeout: -1 })
 							return
@@ -118,6 +158,9 @@ export function startEditor(E, ctx, host) {
 
 							if (docIsChanged !== event.data) {
 								const titleChange = function() {
+									if (closed) {
+										return
+									}
 									E.currentWindow.document.title = config.document.title + (event.data ? ' *' : '') + ' - ' + OC.theme.title
 									docIsChanged = event.data
 								}
@@ -171,8 +214,8 @@ export function startEditor(E, ctx, host) {
 							// another page, the outer page serves every picker request
 							// (see onRequestSmartPicker), so only its list can be opened and
 							// listener.js pushes it on onDocumentReady. Push this page's own
-							// list only when it is the top-level page.
-							if (!(E.inframe && window.parent !== window)) {
+							// list unless it is the editor page in such a frame.
+							if (!(inFrame && window.parent !== window)) {
 								E.pushSmartPickerProviders('app-ready', hasUser)
 							}
 						}
@@ -222,11 +265,11 @@ export function startEditor(E, ctx, host) {
 
 						if (E.inframe
 							&& config._files_sharing && !E.shareToken
-							&& window.parent.OCA.Eurooffice.context) {
+							&& E.currentWindow.OCA.Eurooffice.context) {
 							config.events.onRequestSharingSettings = E.onRequestSharingSettings
 						}
 
-						E.docEditor = new DocsAPI.DocEditor('iframeEditor', config)
+						E.docEditor = new DocsAPI.DocEditor(placeholderId, config)
 
 						if (E.directEditor) {
 							E.directEditor.loaded()
@@ -308,11 +351,20 @@ export function startEditor(E, ctx, host) {
 						method: 'onRefreshVersionsDialog',
 					},
 					'*')
+				} else if (inFiles) {
+					OCA.Eurooffice.RefreshVersionsDialog()
 				}
 			})
 	}
 
 	E.onRequestHistoryClose = function() {
+		if (inFiles) {
+			// Start the editor again in place: a reload would reload the Files page
+			E.docEditor.destroyEditor()
+			E.docEditor = null
+			E.InitEditor()
+			return
+		}
 		location.reload(true)
 	}
 
@@ -462,7 +514,7 @@ export function startEditor(E, ctx, host) {
 		// standalone this page IS the top level, so window.parent is window and the
 		// message would be posted straight back to ourselves -- it looked like the
 		// picker silently doing nothing. Serve it here instead.
-		if (E.inframe && window.parent !== window) {
+		if (inFrame && window.parent !== window) {
 			window.parent.postMessage({
 				method: 'editorRequestSmartPicker',
 				param: { selectedText, source, providerId },
@@ -549,6 +601,11 @@ export function startEditor(E, ctx, host) {
 			return
 		}
 
+		if (inFiles) {
+			closeSession()
+			return
+		}
+
 		E.docEditor.destroyEditor()
 
 		window.parent.postMessage({
@@ -558,6 +615,11 @@ export function startEditor(E, ctx, host) {
 	}
 
 	E.onRequestSharingSettings = function() {
+		if (inFiles) {
+			OCA.Eurooffice.OpenShareDialog()
+			return
+		}
+
 		window.parent.postMessage({
 			method: 'editorRequestSharingSettings',
 		},
@@ -618,6 +680,12 @@ export function startEditor(E, ctx, host) {
 	}
 
 	E.onMakeActionLink = function(event) {
+		if (inFiles) {
+			// location.href is the Files page here, which does not open the anchor
+			E.docEditor.setActionLink(actionLinkUrl(E.fileId, E.filePath, event?.data))
+			return
+		}
+
 		let url = location.href
 		if (event && event.data) {
 			const indexAnchor = url.indexOf('#')
@@ -883,6 +951,6 @@ export function startEditor(E, ctx, host) {
 		})
 	}
 
-	E.InitEditor()
+	E.InitEditor(configRequest)
 
 }

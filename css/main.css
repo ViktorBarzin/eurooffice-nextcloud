@@ -96,6 +96,15 @@
     border: 0;
 }
 
+/* The editor frame when the editor starts in the Files page: DocsAPI sets only its size */
+.eurooffice-iframe-container > iframe {
+    display: block;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #fff;
+}
+
 .eurooffice-public-open {
     display: inline-block;
     margin-top: 10px;

@@ -52,6 +52,7 @@ import NewPptxSvg from '../img/new-pptx.svg?raw'
 import NewPdfSvg from '../img/new-pdf.svg?raw'
 import { isPublicShare, getSharingToken } from '@nextcloud/sharing/public'
 import { loadState } from '@nextcloud/initial-state'
+import { getConfigUrl } from './editorConfig.js'
 
 /**
  * @param {object} OCA Nextcloud OCA object
@@ -62,6 +63,7 @@ import { loadState } from '@nextcloud/initial-state'
 		AppName: 'eurooffice',
 		context: null,
 		frameSelector: null,
+		inlineSession: null,
 	}, OCA.Eurooffice)
 
 	OCA.Eurooffice.setting = OCP.InitialState.loadState(OCA.Eurooffice.AppName, 'settings')
@@ -206,16 +208,29 @@ import { loadState } from '@nextcloud/initial-state'
 				window.open(url, '_blank')
 				return
 			}
-			OCA.Eurooffice.frameSelector = '#euroofficeFrame'
+			// Start the editor in this page. A public share page keeps the editor page in a frame,
+			// which resolves the share. Mobile and the desktop app took the new tab above.
+			const inFilesPage = !isPublicShare()
+			if (inFilesPage) {
+				// First, so the config request and the editor code load while the page changes below
+				OCA.Eurooffice.StartInFilesPage(fileId, filePath)
+			}
 			const iframeContainer = document.createElement('div')
 			iframeContainer.className = 'eurooffice-iframe-container'
-			const iframe = document.createElement('iframe')
-			iframe.id = 'euroofficeFrame'
-			iframe.setAttribute('nonce', btoa(OC.requestToken))
-			iframe.setAttribute('scrolling', 'no')
-			iframe.setAttribute('allowfullscreen', '')
-			iframe.src = url + '&inframe=true&parentOrigin=' + encodeURIComponent(window.location.origin)
-			iframeContainer.appendChild(iframe)
+			if (inFilesPage) {
+				const placeholder = document.createElement('div')
+				placeholder.id = 'euroofficeEditor'
+				iframeContainer.appendChild(placeholder)
+			} else {
+				OCA.Eurooffice.frameSelector = '#euroofficeFrame'
+				const iframe = document.createElement('iframe')
+				iframe.id = 'euroofficeFrame'
+				iframe.setAttribute('nonce', btoa(OC.requestToken))
+				iframe.setAttribute('scrolling', 'no')
+				iframe.setAttribute('allowfullscreen', '')
+				iframe.src = url + '&inframe=true&parentOrigin=' + encodeURIComponent(window.location.origin)
+				iframeContainer.appendChild(iframe)
+			}
 
 			const mountEl = document.getElementById('content-vue') ?? document.getElementById('content') ?? document.body
 			mountEl.appendChild(iframeContainer)
@@ -242,6 +257,51 @@ import { loadState } from '@nextcloud/initial-state'
 		}
 	}
 
+	/**
+	 * Start the editor in the Files page, without the editor page in a frame between them.
+	 * The config request runs while the editor code loads.
+	 *
+	 * @param {number} fileId file id
+	 * @param {string} filePath path of the file in the user's files
+	 */
+	OCA.Eurooffice.StartInFilesPage = function(fileId, filePath) {
+		const ctx = {
+			fileId,
+			filePath,
+			// The config of an embedded editor, as for the editor page in a frame: close button, sharing
+			inframe: true,
+			guestName: localStorage.getItem('nick'),
+		}
+		// The editor's own state and handlers: OCA.Eurooffice here belongs to main.js and listener.js
+		const session = { AppName: OCA.Eurooffice.AppName }
+		OCA.Eurooffice.inlineSession = session
+		const isCurrent = () => OCA.Eurooffice.inlineSession === session
+
+		// Browser back while the editor loads; once it runs, the session handles it
+		const closeOnBack = () => {
+			if (isCurrent()) {
+				OCA.Eurooffice.CloseEditor()
+			}
+		}
+		window.addEventListener('popstate', closeOnBack)
+
+		const configRequest = axios.get(getConfigUrl(ctx))
+		Promise.all([import('./editorCore.js'), configRequest])
+			.then(([{ startEditor }]) => {
+				window.removeEventListener('popstate', closeOnBack)
+				if (isCurrent()) {
+					startEditor(session, ctx, 'files', { placeholderId: 'euroofficeEditor', configRequest })
+				}
+			})
+			.catch((error) => {
+				window.removeEventListener('popstate', closeOnBack)
+				if (isCurrent()) {
+					OCA.Eurooffice.CloseEditor()
+					OCP.Toast.error(error.message || t(OCA.Eurooffice.AppName, 'Failed to load configuration'))
+				}
+			})
+	}
+
 	OCA.Eurooffice.CloseEditor = function() {
 		document.body.classList.remove('eurooffice-inline')
 
@@ -251,6 +311,7 @@ import { loadState } from '@nextcloud/initial-state'
 		}
 
 		OCA.Eurooffice.context = null
+		OCA.Eurooffice.inlineSession = null
 
 		OCA.Eurooffice.SetDefaultUrl()
 	}

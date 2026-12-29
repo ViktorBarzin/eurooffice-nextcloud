@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-import { generateOcsUrl } from '@nextcloud/router'
+import { generateOcsUrl, generateUrl } from '@nextcloud/router'
 
 /**
  * The OCS URL of the editor config for a file.
@@ -60,4 +60,24 @@ export function getConfigUrl(ctx) {
 	}
 
 	return configUrl
+}
+
+/**
+ * The link the editor puts in bookmarks, comments and mentions when it runs in the Files page:
+ * the editor page of the file, which opens the anchor. The Files page URL would drop it.
+ *
+ * @param {string|number} fileId file id
+ * @param {string} filePath path in the user's files
+ * @param {object|null} anchor the position the editor sent, if any
+ * @return {string} absolute URL
+ */
+export function actionLinkUrl(fileId, filePath, anchor) {
+	let url = window.location.origin + generateUrl('/apps/eurooffice/{fileId}?filePath={filePath}', {
+		fileId,
+		filePath,
+	})
+	if (anchor) {
+		url += '&anchor=' + encodeURIComponent(JSON.stringify(anchor))
+	}
+	return url
 }
